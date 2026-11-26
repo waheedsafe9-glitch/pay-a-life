@@ -1,0 +1,56 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Pay a Life</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f4ee;--card:#fff;--ink:#0b1b3a;--mut:#5b6784;--gold:#c9a227;--line:#e3dfd2}
+@media(prefers-color-scheme:dark){:root{--bg:#07122a;--card:#0f2147;--ink:#f4f1e8;--mut:#9fb0d3;--line:#1f3566}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;padding-top:env(safe-area-inset-top)}
+header{background:#0b1b3a;color:var(--gold);padding:14px 16px;display:flex;justify-content:space-between;align-items:center}header b{font-size:20px}
+header button{background:none;border:1px solid var(--gold);color:var(--gold);border-radius:8px;padding:4px 10px;margin-inline-start:6px}
+main{max-width:720px;margin:0 auto;padding:10px 12px 40px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.mut{color:var(--mut);font-size:13px}
+.prog{height:8px;background:var(--line);border-radius:6px;overflow:hidden;margin:8px 0}.prog i{display:block;height:100%;background:var(--gold)}
+input,select{width:100%;font:inherit;padding:10px;margin:4px 0;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.btn{background:var(--gold);color:#0b1b3a;border:0;border-radius:10px;padding:10px 16px;font:inherit;font-weight:700}.btn.s{background:none;color:var(--ink);border:1px solid var(--line);font-weight:400}
+.pill{font-size:12px;padding:2px 9px;border-radius:20px;border:1px solid var(--gold);color:var(--gold)}
+</style></head><body>
+<header><b>Pay a Life</b><span><button id="lg">EN / ع</button><button id="so" hidden></button></span></header>
+<main id="m"></main><div id="rc"></div>
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import{getAuth,RecaptchaVerifier,signInWithPhoneNumber,onAuthStateChanged,signOut}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import{getFirestore,doc,getDoc,setDoc,addDoc,collection,query,where,onSnapshot,writeBatch,increment,serverTimestamp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app=initializeApp({apiKey:"AIzaSyCXlpxLt8IIihq_QTwuaTJO8CigXGlkVaE",authDomain:"pay-a-life.firebaseapp.com",projectId:"pay-a-life",storageBucket:"pay-a-life.firebasestorage.app",messagingSenderId:"90976956757",appId:"1:90976956757:web:502bb9de6333478164ffdc"});
+const au=getAuth(app),db=getFirestore(app);
+const D={en:{ph:"Phone with country code, e.g. +9647xxxxxxxxx",send:"Send code",code:"SMS code",ok:"Verify",iam:"I am…",seeker:"I need help",donor:"I want to give",cat:["Electricity","Water","Rent","Medical","Education","Food","Other"],amt:"Amount (IQD)",urg:"Urgent",sub:"Submit for verification",mine:"My bills",pay:"Pay",surp:"🎁 Surprise Someone Today",left:"remaining",none:"Nothing here yet.",rev:"Bills to review",pp:"Payments to confirm",ap:"Approve",rj:"Reject",cf:"Confirm (provider paid)",out:"Sign out",anon:"Donate anonymously?",how:"Amount to pay (IQD)",hist:"My payments",note:"No payment provider is connected yet. Payments stay pending until an admin confirms them against the provider."},
+ar:{ph:"رقم الهاتف مع رمز الدولة +9647xxxxxxxxx",send:"إرسال الرمز",code:"رمز الرسالة",ok:"تحقق",iam:"أنا…",seeker:"أحتاج مساعدة",donor:"أريد التبرع",cat:["كهرباء","ماء","إيجار","علاج","تعليم","غذاء","أخرى"],amt:"المبلغ (دينار)",urg:"عاجل",sub:"إرسال للتحقق",mine:"فواتيري",pay:"ادفع",surp:"🎁 فاجئ شخصاً اليوم",left:"المتبقي",none:"لا شيء بعد.",rev:"فواتير للمراجعة",pp:"دفعات للتأكيد",ap:"موافقة",rj:"رفض",cf:"تأكيد (دفع المزود)",out:"خروج",anon:"التبرع باسم مجهول؟",how:"المبلغ (دينار)",hist:"دفعاتي",note:"لا يوجد مزود دفع بعد. تبقى الدفعة معلقة حتى يؤكدها المشرف مع المزود."}};
+let lang="en",user=null,role=null,conf=null,unsub=[];const t=k=>D[lang][k],$=n=>Math.round(n).toLocaleString()+" IQD",m=document.getElementById("m");
+const esc=s=>String(s).replace(/[<>&"]/g,"");
+lg.onclick=()=>{lang=lang=="en"?"ar":"en";document.documentElement.dir=lang=="ar"?"rtl":"ltr";go()};
+so.onclick=()=>signOut(au);
+onAuthStateChanged(au,async u=>{user=u;so.hidden=!u;if(!u){role=null;return login()}const s=await getDoc(doc(db,"users",u.uid));role=s.exists()?s.data().role:null;go()});
+function login(){unsub.forEach(f=>f());m.innerHTML=`<div class="card"><input id="p" type="tel" placeholder="${t("ph")}"><button class="btn" id="sd">${t("send")}</button><div id="cb" hidden><input id="c" placeholder="${t("code")}"><button class="btn" id="vf">${t("ok")}</button></div><p class="mut" id="er"></p></div>`;
+window.rv=window.rv||new RecaptchaVerifier(au,"sd",{size:"invisible"});
+sd.onclick=async()=>{try{conf=await signInWithPhoneNumber(au,p.value.trim(),window.rv);cb.hidden=false}catch(e){er.textContent=e.code}};
+vf.onclick=async()=>{try{await conf.confirm(c.value.trim())}catch(e){er.textContent=e.code}}}
+function go(){if(!user)return login();unsub.forEach(f=>f());unsub=[];so.textContent=t("out");
+if(!role)return m.innerHTML=`<div class="card"><b>${t("iam")}</b><br><br><button class="btn" id="r1">${t("seeker")}</button> <button class="btn s" id="r2">${t("donor")}</button></div>`,
+(r1.onclick=()=>pick("seeker"),r2.onclick=()=>pick("donor"));
+m.innerHTML=`<p class="mut">${t("note")}</p><div id="v"></div>`;({seeker,donor,admin})[role]()}
+async function pick(r){await setDoc(doc(db,"users",user.uid),{role:r,created:serverTimestamp()});role=r;go()}
+const bar=b=>`<div class="prog"><i style="width:${Math.min(100,b.paid/b.amount*100)}%"></i></div><div class="row"><span>${$(b.paid)} / ${$(b.amount)}</span><span class="mut">${$(b.amount-b.paid)} ${t("left")}</span></div>`;
+const bc=(b,x="")=>`<div class="card"><div class="row"><b>${D[lang].cat[b.cat]}</b><span class="pill">${b.status}${b.urgent?" · "+t("urg"):""}</span></div>${bar(b)}${x}</div>`;
+const watch=(q,f)=>unsub.push(onSnapshot(q,s=>f(s.docs.map(d=>({id:d.id,...d.data()})))));
+function seeker(){v.innerHTML=`<div class="card"><select id="ct">${t("cat").map((c,i)=>`<option value="${i}">${c}</option>`).join("")}</select><input id="am" type="number" min="1" placeholder="${t("amt")}"><label><input id="ug" type="checkbox" style="width:auto"> ${t("urg")}</label><br><button class="btn" id="sb">${t("sub")}</button></div><h3>${t("mine")}</h3><div id="l"></div>`;
+sb.onclick=async()=>{const a=+am.value;if(a>0){await addDoc(collection(db,"bills"),{owner:user.uid,cat:+ct.value,amount:a,paid:0,urgent:ug.checked,status:"pending",created:serverTimestamp()});am.value=""}};
+watch(query(collection(db,"bills"),where("owner","==",user.uid)),a=>l.innerHTML=a.map(b=>bc(b)).join("")||`<p class="mut">${t("none")}</p>`)}
+function donor(){let bills=[];v.innerHTML=`<button class="btn" id="sp">${t("surp")}</button><div id="l"></div><h3>${t("hist")}</h3><div id="h"></div>`;
+window.pay=async id=>{const b=bills.find(x=>x.id==id),a=Math.min(+prompt(t("how"),b.amount-b.paid)||0,b.amount-b.paid);if(a>0)await addDoc(collection(db,"payments"),{bill:id,donor:user.uid,amount:a,anon:confirm(t("anon")),status:"pending",created:serverTimestamp()})};
+sp.onclick=()=>bills.length&&pay(bills[Math.floor(Math.random()*bills.length)].id);
+watch(query(collection(db,"bills"),where("status","==","verified")),a=>{bills=a;l.innerHTML=a.map(b=>bc(b,`<button class="btn" onclick="pay('${b.id}')">${t("pay")}</button>`)).join("")||`<p class="mut">${t("none")}</p>`});
+watch(query(collection(db,"payments"),where("donor","==",user.uid)),a=>h.innerHTML=a.map(p=>`<div class="card row"><span>${$(p.amount)}</span><span class="pill">${p.status}</span></div>`).join(""))}
+function admin(){v.innerHTML=`<h3>${t("rev")}</h3><div id="l"></div><h3>${t("pp")}</h3><div id="h"></div>`;
+window.rv2=async(id,s)=>{const b=writeBatch(db);b.update(doc(db,"bills",id),{status:s});await b.commit()};
+window.cp=async(pid,bid,a)=>{const b=writeBatch(db),s=await getDoc(doc(db,"bills",bid)),d=s.data(),np=d.paid+a;b.update(doc(db,"payments",pid),{status:"confirmed"});b.update(doc(db,"bills",bid),{paid:increment(a),status:np>=d.amount?"funded":d.status});await b.commit()};
+watch(query(collection(db,"bills"),where("status","==","pending")),a=>l.innerHTML=a.map(b=>bc(b,`<button class="btn" onclick="rv2('${b.id}','verified')">${t("ap")}</button> <button class="btn s" onclick="rv2('${b.id}','rejected')">${t("rj")}</button>`)).join("")||`<p class="mut">${t("none")}</p>`);
+watch(query(collection(db,"payments"),where("status","==","pending")),a=>h.innerHTML=a.map(p=>`<div class="card row"><span>${$(p.amount)} · ${esc(p.bill)}</span><button class="btn" onclick="cp('${p.id}','${p.bill}',${p.amount})">${t("cf")}</button></div>`).join("")||`<p class="mut">${t("none")}</p>`)}
+</script></body></html>
